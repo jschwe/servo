@@ -1,9 +1,11 @@
 # mypy: allow-untyped-defs
 
+import copy
 from collections import deque
 
 from .wptmanifest.backends import static
 from .wptmanifest.backends.base import ManifestItem
+from .wptmanifest.node import DataNode
 
 from . import expected
 
@@ -253,6 +255,25 @@ class ExpectedManifest(ManifestItem):
         :param test_id: ID of the test to return."""
         return self.child_map.get(test_id)
 
+    def detached(self, test_id):
+        """Get a copy of the manifest that only contains the test with the given ID.
+
+        The copy doesn't reference the other tests or the AST the manifest was
+        compiled from, so a test that holds it stays small when it is pickled
+        to send it to another process.
+
+        :param test_id: ID of the test to keep."""
+        rv = _detached_item(self)
+        rv.child_map = {}
+        test = self.get_test(test_id)
+        if test is not None:
+            test_copy = _detached_item(test)
+            test_copy.subtests = {}
+            rv.append(test_copy)
+            for subtest in test.children:
+                test_copy.append(_detached_item(subtest))
+        return rv
+
     @property
     def disabled(self):
         return bool_prop("disabled", self)
@@ -316,6 +337,15 @@ class ExpectedManifest(ManifestItem):
     @property
     def implementation_status(self):
         return str_prop("implementation-status", self)
+
+
+def _detached_item(item):
+    """Copy a manifest item without its parent, its children or its AST node."""
+    rv = copy.copy(item)
+    rv.node = DataNode(item.name)
+    rv.parent = None
+    rv.children = []
+    return rv
 
 
 class DirectoryManifest(ManifestItem):

@@ -1,6 +1,7 @@
 # mypy: ignore-errors
 
 import os
+import pickle
 import sys
 import tempfile
 
@@ -318,6 +319,37 @@ def test_loader_filter_tags(logger):
                             test_filters=[TagFilter({"test-include", "test-exclude"}, {"test-include"})])
         assert len(loader.tests[""]["testharness"]) == 0
 
+
+def test_loader_detaches_test_metadata(manifest, logger):
+    tmpdir_kwargs = {}
+    if sys.version_info.major >= 3 and sys.version_info.minor >= 10:
+        tmpdir_kwargs["ignore_cleanup_errors"] = True
+    with tempfile.TemporaryDirectory(**tmpdir_kwargs) as metadata_path:
+        a_path = os.path.join(metadata_path, "a")
+        os.makedirs(a_path)
+        with open(os.path.join(a_path, "foo.html.ini"), "w") as f:
+            f.write("tags: [foo]\n"
+                    "[foo.html?b]\n"
+                    "  expected: ERROR\n"
+                    "  [subtest]\n"
+                    "    expected: FAIL\n"
+                    "[foo.html?c]\n"
+                    "  expected: TIMEOUT\n")
+
+        subsuites = {"": Subsuite("", config={})}
+        loader = TestLoader(logger, {manifest: {"metadata_path": metadata_path}}, ["testharness"], None, subsuites)
+        tests = {test.id: test for test in loader.tests[""]["testharness"]}
+        test_b, test_c = tests["/a/foo.html?b"], tests["/a/foo.html?c"]
+        assert test_b._inherit_metadata is not test_c._inherit_metadata
+        assert test_c.expected() == "TIMEOUT"
+
+        # Pickling a test must not include the metadata of the other tests in the same file.
+        data = pickle.dumps(test_b)
+        assert b"foo.html?c" not in data
+        test_b = pickle.loads(data)
+        assert test_b.expected() == "ERROR"
+        assert test_b.expected("subtest") == "FAIL"
+        assert test_b.tags == {"dir:a", "foo"}
 
 def test_chunk_hash(manifest, logger: StructuredLogger):
     chunker1 = PathHashChunker(logger, total_chunks=2, chunk_number=1)

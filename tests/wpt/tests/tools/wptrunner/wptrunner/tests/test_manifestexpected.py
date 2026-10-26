@@ -1,5 +1,6 @@
 # mypy: allow-untyped-defs
 
+import pickle
 from io import BytesIO
 
 import pytest
@@ -33,3 +34,38 @@ def test_fuzzy(fuzzy, expected):
                                                data_cls_getter=manifestexpected.data_cls_getter,
                                                test_path="test/test.html")
     assert manifest.get_test("test.html").fuzzy == expected
+
+
+def test_detached():
+    data = b"""\
+max-asserts: 2
+[a.html]
+  expected: FAIL
+  [subtest]
+    expected: TIMEOUT
+[b.html]
+  expected: CRASH
+"""
+    manifest = manifestexpected.static.compile(BytesIO(data),
+                                               {},
+                                               data_cls_getter=manifestexpected.data_cls_getter,
+                                               test_path="test/a.html")
+    detached = manifest.detached("a.html")
+
+    assert [test.id for test in detached.children] == ["a.html"]
+    assert detached.get_test("b.html") is None
+    assert detached.node.parent is None and detached.node.children == []
+    test = detached.get_test("a.html")
+    assert test.parent is detached
+    assert test.expected == "FAIL"
+    assert test.max_assertion_count == 2
+    assert test.get_subtest("subtest").expected == "TIMEOUT"
+    assert test.get_subtest("subtest").parent is test
+    assert b"b.html" not in pickle.dumps(detached)
+
+    assert len(manifest.children) == 2
+    assert manifest.get_test("a.html").parent is manifest
+
+    detached = manifest.detached("c.html")
+    assert detached.children == []
+    assert detached.max_assertion_count == 2

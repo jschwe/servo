@@ -418,8 +418,10 @@ class TestLoader:
 
     def get_test(self, manifest_file, manifest_test, inherit_metadata, test_metadata):
         if test_metadata is not None:
-            inherit_metadata.append(test_metadata)
-            test_metadata = test_metadata.get_test(manifestupdate.get_test_name(manifest_test.id))
+            test_name = manifestupdate.get_test_name(manifest_test.id)
+            test_metadata = test_metadata.detached(test_name)
+            inherit_metadata = inherit_metadata + [test_metadata]
+            test_metadata = test_metadata.get_test(test_name)
 
         return wpttest.from_manifest(manifest_file, manifest_test, inherit_metadata, test_metadata)
 

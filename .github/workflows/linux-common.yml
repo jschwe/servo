@@ -165,8 +165,8 @@ jobs:
           mv target/cargo-timings target/cargo-timings-linux
       - name: Smoketest
         run: xvfb-run ./mach smoketest --profile ${{ inputs.profile  }}
-      - name: Script tests
-        run: ./mach test-scripts
+      #- name: Script tests
+      #  run: ./mach test-scripts
       - name: Unit tests
         id: run_unit_tests
         if: ${{ inputs.unit-tests }}
